@@ -1,0 +1,23 @@
+#! /bin/sh
+set -eu
+
+srcdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+recoverjpeg="$PWD/../src/recoverjpeg"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+jpeg="$srcdir/sample.jpg"
+
+# Begin on a 512-byte sector near a 4 KiB boundary.
+dd if=/dev/zero bs=512 count=7 2>/dev/null > disk
+cat "$jpeg" >> disk
+dd if=/dev/zero bs=512 count=1 2>/dev/null >> disk
+"$recoverjpeg" -q -m 4096 -r 8192 disk
+cmp "$jpeg" image00000.jpg
+
+mkdir truncated
+# Keep the start of the JPEG but omit its last two bytes (the EOI marker).
+size=$(wc -c < "$jpeg")
+dd if="$jpeg" bs=1 count=$((size - 2)) 2>/dev/null > partial
+"$recoverjpeg" -q -m 4096 -r 8192 -o truncated partial
+test ! -e truncated/image00000.jpg
